@@ -44,6 +44,7 @@ Lua formatting: `stylua` with 2-space indent, 120 column width (see `nvim/stylua
 - **Plugin manager:** TPM (git submodule at `tmux/plugins/tpm`)
 - **Theme:** catppuccin macchiato with custom status modules
 - **Session persistence:** tmux-resurrect + tmux-continuum (auto-save every 5 min)
+- **Claude Code sessions:** `tmux/claude_resurrect.py`, run from resurrect's post-save and post-restore hooks, records which Claude session id runs in which pane and types `claude --resume <id>` into each pane after a restore
 
 Helper scripts in `tmux/` (pane borders, path formatting, CPU/RAM monitoring) detect the environment — battery and IP modules are skipped on Amazon cloud desktops (hostname `dev-dsk-*`). Custom catppuccin status modules live in `tmux/custom_modules/`.
 
