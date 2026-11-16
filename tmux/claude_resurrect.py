@@ -20,6 +20,7 @@ restore  runs from @resurrect-hook-post-restore-all and detaches, so resurrect i
          types `cd <cwd> && <original claude command> --resume <id>`, a few seconds apart.
          A pane is skipped when it already runs something, when that session is already live elsewhere,
          or when the session's transcript is gone.
+         A restore the hook started runs once per tmux server start, so a second trigger types nothing.
          --dry-run prints what it would type, and why each pane is skipped, without typing anything.
          --mapping restores from an older claude_sessions_*.json instead of the one `last` names.
 
@@ -29,6 +30,7 @@ Each run of restore appends to claude_resurrect.log in the resurrect directory.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import glob
 import json
 import os
@@ -170,17 +172,43 @@ def save() -> int:
     return 0
 
 
-def restore(mapping: Path | None, dry_run: bool) -> int:
+def restore(mapping: Path | None, dry_run: bool, once_per_server: bool = False) -> int:
+    """Type the resume commands for one mapping.
+
+    once_per_server is set when the restore hook, rather than a person, asked for this run.
+    tmux-continuum starts a restore each time its plugin file loads in the first 10 s of a server, so the hook can fire twice.
+    A second run's command reaches each pane after the first has started Claude and becomes Claude's first prompt,
+    so only one run per server start types anything.
+    """
+    explicit = mapping is not None
     mapping = mapping or mapping_for_last()
     if mapping is None or not mapping.exists():
         log(f"no Claude session mapping for the restored save ({mapping})", dry_run)
         return 0
     if not dry_run and os.environ.get("CLAUDE_RESURRECT_DETACHED") != "1":
         # Re-run detached: the hook runs inside resurrect's restore, and the stagger would hold it up.
-        subprocess.Popen([sys.executable, __file__, "restore", "--mapping", str(mapping)],
-                         env=dict(os.environ, CLAUDE_RESURRECT_DETACHED="1"), start_new_session=True,
+        child = [sys.executable, __file__, "restore", "--mapping", str(mapping)]
+        if not explicit:
+            child.append("--once-per-server")
+        subprocess.Popen(child, env=dict(os.environ, CLAUDE_RESURRECT_DETACHED="1"), start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return 0
+
+    if not dry_run:
+        # Held until this function returns, so a concurrent restore cannot type into the same panes.
+        lock = open(resurrect_dir() / "claude_resurrect.lock", "a")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log(f"skip {mapping.name}: another restore is already typing", dry_run)
+            return 0
+        if once_per_server:
+            server_start = tmux("display-message", "-p", "#{start_time}").strip()
+            marker = resurrect_dir() / "claude_resurrect.restored"
+            if marker.exists() and marker.read_text().strip() == server_start:
+                log(f"skip {mapping.name}: this tmux server (started {server_start}) was already restored", dry_run)
+                return 0
+            marker.write_text(server_start + "\n")
 
     entries = json.loads(mapping.read_text())
     live_ids = {data["sessionId"] for data in live_sessions()}
@@ -206,13 +234,13 @@ def restore(mapping: Path | None, dry_run: bool) -> int:
         if reason:
             log(f"skip {target} {session_id}: {reason}" + (f"\n    {command}" if dry_run else ""), dry_run)
             continue
-        log(f"{'would type' if dry_run else 'typed'} into {target}: {command}", dry_run)
         if not dry_run:
             if typed:
                 time.sleep(STAGGER_SECONDS)
             tmux("send-keys", "-t", pane_id, "-l", command)
             tmux("send-keys", "-t", pane_id, "Enter")
             typed += 1
+        log(f"{'would type' if dry_run else 'typed'} into {target}: {command}", dry_run)
     return 0
 
 
@@ -231,10 +259,11 @@ def main() -> int:
     restore_parser = sub.add_parser("restore")
     restore_parser.add_argument("--dry-run", action="store_true")
     restore_parser.add_argument("--mapping", type=Path)
+    restore_parser.add_argument("--once-per-server", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.command == "save":
         return save()
-    return restore(args.mapping, args.dry_run)
+    return restore(args.mapping, args.dry_run, args.once_per_server)
 
 
 if __name__ == "__main__":
