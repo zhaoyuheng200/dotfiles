@@ -19,7 +19,7 @@ For tree-sitter GLIBC errors on AL2023: `./build-tree-sitter-al2023.sh`
 ## Repository Structure
 
 - `nvim/` -> symlinked to `~/.config/nvim` — LazyVim-based Neovim config
-- `tmux/` -> symlinked to `~/.config/tmux` — tmux config with catppuccin theming
+- `tmux/` -> symlinked to `~/.config/tmux` — tmux config: the catppuccin plugin in Tokyo Night colours
 - `wezterm/` -> WezTerm terminal config
 - `scripts/` — helper scripts
 - `packages.config` — Chocolatey packages (Windows)
@@ -32,7 +32,7 @@ Key choices:
 - **Picker:** fzf-lua (not telescope)
 - **Python LSP:** pyright
 - **Autoformat:** disabled globally (`vim.g.autoformat = false`)
-- **Colorscheme:** catppuccin (macchiato)
+- **Colorscheme:** tokyonight
 - **Completion:** blink.cmp
 - **Navigation:** vim-tmux-navigator (Ctrl+h/j/k/l shared with tmux)
 
@@ -42,7 +42,7 @@ Lua formatting: `stylua` with 2-space indent, 120 column width (see `nvim/stylua
 
 - **Prefix:** `Ctrl-a` (not default Ctrl-b)
 - **Plugin manager:** TPM (git submodule at `tmux/plugins/tpm`)
-- **Theme:** catppuccin macchiato with custom status modules
+- **Theme:** Tokyo Night (`tmux/tokyo-night.conf`), drawn by the catppuccin plugin with custom status modules
 - **Session persistence:** tmux-resurrect + tmux-continuum (auto-save every 5 min)
 - **Claude Code sessions:** `tmux/claude_resurrect.py`, run from resurrect's post-save and post-restore hooks, records which Claude session id runs in which pane and types `claude --resume <id>` into each pane after a restore
 
